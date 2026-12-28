@@ -1,4 +1,4 @@
-// AFE Study · uçuş paketi (CB Week 2–6), v2. Offline-first, phone-first. No network calls except the pack's own files.
+// AFE Study · uçuş paketi (CB Week 2–11), v2. Offline-first, phone-first. No network calls except the pack's own files.
 import { S, load, save, flush, review, addTime, today, exportPayload, storageOk } from './store.js';
 import { esc, inline, shuffle, words, mmss, paras, srcLine, $, $$ } from './util.js';
 import { visual, dataTable } from './vis.js';
@@ -31,6 +31,8 @@ const I = {
 const deepTopics = d => d.learn.filter(c => c.deep);
 const aud = w => { const d = W(w), a = S.audio[w]; return a && d.audio && (a.b == null || a.b === d.audio.bytes) ? a : null; };
 // reading time of a week's topics (minutes) and the plan card that is honest about it
+const span = () => `Week ${DATA.weeks[0].week}–${DATA.weeks[DATA.weeks.length - 1].week}`;
+const semOn = d => d.seminar.hasCase || d.seminar.likely.length > 0 || d.seminar.lecture_ideas.length > 0;
 const readMin = d => d.learn.reduce((n, c) => n + (c.deep?.min || 3), 0);
 const hm = m => { m = Math.round(m / 15) * 15; const h = Math.floor(m / 60), r = m % 60; return h ? `${h} saat${r ? ` ${r} dk` : ''}` : `${r} dk`; };
 function planHtml() {
@@ -43,7 +45,7 @@ function planHtml() {
     <p>Dinlenirken haftanın sesli özetini dinle. Son 20 dakikada <a href="#/review">hata listeni</a>, özet tablolarını ve zorlandığın kartları tekrar et.</p>`;
 }
 // what goes to the Mac: the state plus how many cards per week AFE Study also has (the rest exist only here)
-const payload = () => ({ ...exportPayload(), base: { cards: Object.fromEntries(DATA.weeks.map(d => [d.week, d.cards_v1 ?? d.flashcards.length])), topics: Object.fromEntries(DATA.weeks.map(d => [d.week, d.topics_v1 ?? d.learn.map(c => c.id)])) } });
+const payload = () => ({ ...exportPayload(), base: { weeks: DATA.weeks.filter(d => d.in_afe !== false).map(d => d.week), cards: Object.fromEntries(DATA.weeks.map(d => [d.week, d.cards_v1 ?? d.flashcards.length])), topics: Object.fromEntries(DATA.weeks.map(d => [d.week, d.topics_v1 ?? d.learn.map(c => c.id)])) } });
 const examState = (w, x) => (x.legacy ? S.apply[w] : S.exam[x.id]) || { text: '', outline: false, ticks: [] };
 const examDone = (w, x) => { const st = examState(w, x); return words(st.text) >= 30 || !!st.outline; };
 function prog(w) {
@@ -57,7 +59,7 @@ function prog(w) {
   const tops = deepTopics(d);
   const tq = tops.length ? tops.reduce((s, c) => { const r = S.tq[cid(w, c)]; return s + (r ? r.best / r.n : 0); }, 0) / tops.length : 0;
   const tq_n = tops.filter(c => S.tq[cid(w, c)]).length;
-  const parts = { read: read / n, expl: expl / n, flash: flash / d.flashcards.length, quiz: qz ? Math.min(1, qz.best / (qz.n || d.quiz.length)) : 0, sem: S.seminar[w] ? 1 : 0, apply: ap, tq, tab: S.tabs[w] ? 1 : 0 };
+  const parts = { read: read / n, expl: expl / n, flash: flash / d.flashcards.length, quiz: qz ? Math.min(1, qz.best / (qz.n || d.quiz.length)) : 0, sem: S.seminar[w] || !semOn(d) ? 1 : 0, apply: ap, tq, tab: S.tabs[w] ? 1 : 0 };
   const pct = d.v2
     ? parts.read * .25 + parts.expl * .15 + parts.tq * .2 + parts.flash * .1 + parts.quiz * .1 + parts.apply * .08 + parts.tab * .04 + parts.sem * .04 + (au == null ? .04 * parts.read : au * .04)
     : parts.read * .3 + parts.expl * .2 + parts.flash * .15 + parts.quiz * .2 + parts.sem * .05 + parts.apply * .05 + (au == null ? .05 * parts.read : au * .05);
@@ -77,7 +79,7 @@ function nextStep(w) {
   if (p.flash < 1) return { href: `#/w/${w}/flash`, label: 'Kartları çalış' };
   if (d.tables && !S.tabs[w]) return { href: `#/w/${w}/tab`, label: 'Tablolara bak' };
   if (!S.quiz[w]) return { href: `#/w/${w}/quiz`, label: 'Hafta quizini çöz' };
-  if (!S.seminar[w]) return { href: `#/w/${w}/sem`, label: 'Seminer özünü oku' };
+  if (!S.seminar[w] && semOn(d)) return { href: `#/w/${w}/sem`, label: d.seminar.hasCase ? 'Seminer özünü oku' : 'Ders özünü oku' };
   if (p.apply < 1) return { href: d.exam ? `#/w/${w}/exam` : `#/w/${w}/apply`, label: d.exam ? 'Sınav sorularını planla' : 'Sınav sorusunu planla' };
   return null;
 }
@@ -101,12 +103,12 @@ V.home = () => {
   const mins = Math.round(Object.values(S.time).reduce((a, b) => a + b, 0) / 60);
   return {
     tab: 'home',
-    html: `<header class="hero"><div><p class="eyebrow">Uçuş paketi · Week 2–6</p><h1>Consumer Behaviour</h1><p class="sub">${mins ? `${mins} dk çalıştın · ` : ''}%${total} tamam</p></div>${ring(total, 64)}</header>
+    html: `<header class="hero"><div><p class="eyebrow">Uçuş paketi · ${span()}</p><h1>Consumer Behaviour</h1><p class="sub">${mins ? `${mins} dk çalıştın · ` : ''}%${total} tamam</p></div>${ring(total, 64)}</header>
     <a class="status" href="#/settings" id="offstat"></a>
     ${newsHtml()}
     ${ns ? `<a class="cta" href="${ns.href}"><span><small>Sıradaki · Week ${cur.week}</small><b>${ns.label}</b></span>${I.go}</a>` : `<div class="cta done"><span><small>Hepsi tamam</small><b>Hata listeni ve notlarını gözden geçir</b></span></div>`}
     <h2 class="sec">Haftalar</h2>
-    <div class="weeks">${DATA.weeks.map(d => { const p = prog(d.week); return `<a class="wk" href="#/w/${d.week}">${ring(p.pct)}<span><small>Week ${d.week}${d.v2 ? '<mark>derin anlatım</mark>' : ''}</small><b lang="en">${esc(d.title)}</b><em>${esc(d.title_tr)}</em></span>${I.go}</a>`; }).join('')}</div>
+    <div class="weeks">${DATA.weeks.map(d => { const p = prog(d.week); return `<a class="wk" href="#/w/${d.week}">${ring(p.pct)}<span><small>Week ${d.week}${d.v2 ? `<mark>${d.labels ? 'sınav hazırlığı' : 'derin anlatım'}</mark>` : DATA.weeks.some(x => x.v2) ? '<mark class="lite">kısa sürüm</mark>' : ''}</small><b lang="en">${esc(d.title)}</b><em>${esc(d.title_tr)}</em></span>${I.go}</a>`; }).join('')}</div>
     <details class="plan"><summary>Uçuş için plan</summary>${planHtml()}</details>`,
     mount(root) {
       paintStatus();
@@ -135,7 +137,7 @@ V.week = w => {
       ${tqTotal ? row(`#/w/${w}/tq`, I.target, 'Konu quizleri', `${tqTotal} soru · her konunun sonunda ya da buradan`, p.tq_n === p.tq_total ? 'done' : `${p.tq_n}/${p.tq_total}`) : ''}
       ${row(`#/w/${w}/flash`, I.cards, 'Kartlar', `${d.flashcards.length} terim · aralıklı tekrar`, p.flash >= 1 ? 'done' : `${p.flash_n}/${d.flashcards.length}`)}
       ${row(`#/w/${w}/quiz`, I.quiz, d.v2 ? 'Hafta quizi' : 'Quiz', `${d.quiz.length} karışık soru`, S.quiz[w] ? `${S.quiz[w].best}/${S.quiz[w].n || d.quiz.length}` : '')}
-      ${row(`#/w/${w}/sem`, I.people, d.seminar.hasCase ? 'Seminer özü' : 'Ders özü', d.seminar.hasCase ? 'Vaka, söylenecek akıllı noktalar, olası sorular' : 'Ana fikirler ve olası sorular', S.seminar[w] ? 'done' : '')}
+      ${semOn(d) ? row(`#/w/${w}/sem`, I.people, d.seminar.hasCase ? 'Seminer özü' : 'Ders özü', d.seminar.hasCase ? 'Vaka, söylenecek akıllı noktalar, olası sorular' : 'Ana fikirler ve olası sorular', S.seminar[w] ? 'done' : '') : ''}
       ${d.exam ? row(`#/w/${w}/exam`, I.pen, 'Sınav soruları', `${d.exam.length} soru · model cevap iskeleti, sık hatalar`, exDone === d.exam.length ? 'done' : `${exDone}/${d.exam.length}`) : row(`#/w/${w}/apply`, I.pen, 'Sınav sorusu', 'Sınav tipi soruyu planla', p.apply ? 'done' : '')}
       ${row(`#/w/${w}/sum`, I.sum, 'Hafta özetim', 'Notlarından ve cevaplarından kendiliğinden oluşur', '')}
     </div>`,
@@ -151,13 +153,14 @@ const PROMPTS = [
 const LEVELS = ['', 'Henüz değil', 'Kısmen', 'Sağlam', 'Öğretebilirim'];
 const SEC = { def: 'Tanım ve kaynak', how: 'Nasıl çalışır', ex: 'Marka örnekleri', crit: 'Eleştiri ve sınırlar', links: 'Bağlantılar' };
 const SECSHORT = { def: 'Tanım', how: 'Mekanizma', ex: 'Örnekler', crit: 'Eleştiri', links: 'Bağlantılar' };
+const secName = (d, k) => d.labels?.[k] || SEC[k], secShort = (d, k) => d.labels?.[k] || SECSHORT[k];
 const srcHtml = (src, check = []) => `${srcLine(src) ? `<p class="src">Kaynak: ${esc(srcLine(src))}</p>` : ''}${check.map(x => `<p class="chk"><b>Kontrol et</b>${inline(x)}</p>`).join('')}`;
 
 // The long-form part of a topic: five sections, each with its source, plus an optional small table.
-function deepHtml(c) {
+function deepHtml(c, wk) {
   const d = c.deep;
-  return `<nav class="toc" aria-label="Bölümler">${d.sections.map(s => `<button data-go="s-${s.k}">${SECSHORT[s.k]}</button>`).join('')}</nav>
-    ${d.sections.map((s, i) => `<section class="dsec" id="s-${s.k}"><h2><i>${i + 1}</i>${SEC[s.k]}</h2>${paras(s.tr)}${s.en ? `<blockquote class="examdef" lang="en"><small lang="tr">Sınavda yazabileceğin tanım</small><p>${inline(s.en)}</p></blockquote>` : ''}${srcHtml(s.src, s.check)}</section>`).join('')}
+  return `<nav class="toc" aria-label="Bölümler">${d.sections.map(s => `<button data-go="s-${s.k}">${esc(secShort(wk, s.k))}</button>`).join('')}</nav>
+    ${d.sections.map((s, i) => `<section class="dsec" id="s-${s.k}"><h2><i>${i + 1}</i>${esc(secName(wk, s.k))}</h2>${paras(s.tr)}${s.en ? `<blockquote class="examdef" lang="en"><small lang="tr">${wk.labels ? 'İngilizce özü' : 'Sınavda yazabileceğin tanım'}</small><p>${inline(s.en)}</p></blockquote>` : ''}${srcHtml(s.src, s.check)}</section>`).join('')}
     ${d.table ? `<figure class="visual"><figcaption class="plain">${inline(d.table.title_tr)}</figcaption>${dataTable({ ...d.table, id: c.id + '-t' }, S.settings.tview[c.id + '-t'])}${srcHtml(d.table.src)}</figure>` : ''}`;
 }
 
@@ -188,7 +191,7 @@ V.concept = (w, n) => {
         <p class="en" id="entext" lang="en" ${S.settings.en ? '' : 'hidden'}>${inline(c.en)}</p>
         ${c.key_terms.length ? `<div class="terms" lang="en">${c.key_terms.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
         ${visual(c.visual)}
-        ${dp ? deepHtml(c) : (c.example ? `<aside class="box ex"><h4>Örnek${c.example.company ? ` · <span lang="en">${esc(c.example.company)}</span>` : ''}</h4><p>${inline(c.example.tr || c.example.en)}</p></aside>` : '')}
+        ${dp ? deepHtml(c, d) : (c.example ? `<aside class="box ex"><h4>Örnek${c.example.company ? ` · <span lang="en">${esc(c.example.company)}</span>` : ''}</h4><p>${inline(c.example.tr || c.example.en)}</p></aside>` : '')}
         ${tip ? `<aside class="box tip"><h4>Sınav ipucu</h4><p>${inline(tip.tr || tip.en)}</p></aside>` : ''}
         ${cm ? `<aside class="box warn"><h4>Sık yapılan hata</h4><p>${inline(cm.tr || cm.en)}</p></aside>` : ''}
       </div>
@@ -238,7 +241,7 @@ V.seminar = w => {
     ${s.key_ideas.length ? `<h2 class="sec">Seminerin ana fikirleri</h2><ul class="bul">${s.key_ideas.map(x => `<li>${inline(x.tr || x.en)}</li>`).join('')}</ul>` : ''}
     ${s.sections.length ? `<h2 class="sec">Vaka</h2>${s.sections.map(x => `<details class="fold"><summary>${esc(x.heading)}</summary><p>${inline(x.tr || x.en)}</p>${x.example ? `<p class="mut"><b>${esc(x.example.company || 'Örnek')}:</b> ${inline(x.example.tr || x.example.en)}</p>` : ''}</details>`).join('')}` : ''}
     ${s.tasks.length ? `<h2 class="sec">Seminerde söylenecek akıllı noktalar</h2>${s.tasks.map(t => `<div class="task"><p class="tq">${inline(t.task_tr || t.task)}</p>${t.points.map(p => `<blockquote><p>${inline(p.say)}</p><footer>${esc(p.theory || '')}${p.example ? ' · ' + esc(p.example) : ''}</footer></blockquote>`).join('')}</div>`).join('')}` : ''}
-    <h2 class="sec">Olası sorular</h2><p class="mut">Önce kafandan cevapla, sonra dokunup kontrol et.</p>${s.likely.map(q => `<details class="fold qa"><summary>${inline(q.q)}</summary><p>${inline(q.tr || q.en)}</p>${q.tr ? `<p class="en" lang="en">${inline(q.en)}</p>` : ''}</details>`).join('')}
+    ${s.likely.length ? '<h2 class="sec">Olası sorular</h2><p class="mut">Önce kafandan cevapla, sonra dokunup kontrol et.</p>' : ''}${s.likely.map(q => `<details class="fold qa"><summary>${inline(q.q)}</summary><p>${inline(q.tr || q.en)}</p>${q.tr ? `<p class="en" lang="en">${inline(q.en)}</p>` : ''}</details>`).join('')}
     <nav class="pager"><span></span><a class="btn primary" href="#/w/${w}" id="semdone">Okudum${I.check}</a></nav>`,
     mount(root) { $('#semdone', root).onclick = () => { S.seminar[w] = Date.now(); save(); }; },
   };
@@ -399,7 +402,7 @@ V.review = () => {
       <a class="step" href="#/review/missed"><i>${I.x}</i><span><b>Hata listesi</b><em>Yanlış yaptığın sorular; doğru yapınca listeden çıkar</em></span><u>${m.length || ''}</u>${I.go}</a>
       ${tqAll ? `<a class="step" href="#/review/mix"><i>${I.target}</i><span><b>Karışık 20 soru</b><em>Tüm haftaların konu quizlerinden rastgele</em></span><u></u>${I.go}</a>` : ''}
       <a class="step" href="#/review/hard"><i>${I.repeat}</i><span><b>Zorlandığın kartlar</b><em>“Bilmedim” ya da “Zorlandım” dediklerin</em></span><u>${h.length || ''}</u>${I.go}</a>
-      <a class="step" href="#/review/cards"><i>${I.cards}</i><span><b>Tüm kartlar karışık</b><em>Week 2–6, ${all} terim</em></span><u></u>${I.go}</a>
+      <a class="step" href="#/review/cards"><i>${I.cards}</i><span><b>Tüm kartlar karışık</b><em>${span()}, ${all} terim</em></span><u></u>${I.go}</a>
       ${hasTables ? `<a class="step" href="#/review/tables/summary"><i>${I.table}</i><span><b>Özet tabloları</b><em>Kavram, yazar, ana fikir, örnek, eleştiri</em></span><u></u>${I.go}</a>
       <a class="step" href="#/review/tables/links"><i>${I.link}</i><span><b>Haftalar arası bağlantılar</b><em>Hangi kavram neye bağlanır, sınavda nasıl kullanılır</em></span><u></u>${I.go}</a>` : ''}
     </div>
@@ -411,7 +414,7 @@ V.review = () => {
 function weekNotes(d) {
   return d.learn.map(c => ({ c, k: cid(d.week, c), n: S.notes[cid(d.week, c)], e: S.explain[cid(d.week, c)] })).filter(x => x.n?.text || x.e?.text);
 }
-const examPlans = d => (d.exam || [{ legacy: true, q: d.apply.question }]).map((x, i) => ({ x, i, st: examState(d.week, x) })).filter(p => (p.st.text || '').trim());
+const examPlans = d => (d.exam || (d.apply ? [{ legacy: true, q: d.apply.question }] : [])).map((x, i) => ({ x, i, st: examState(d.week, x) })).filter(p => (p.st.text || '').trim());
 V.notes = () => {
   const blocks = DATA.weeks.map(d => ({ d, items: weekNotes(d), free: S.weekNote[d.week], plans: examPlans(d) })).filter(b => b.items.length || b.free || b.plans.length);
   const count = blocks.reduce((a, b) => a + b.items.length, 0);

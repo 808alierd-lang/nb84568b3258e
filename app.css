@@ -312,3 +312,5 @@ p.chk, .dsec > p.chk { font-size: 14px; line-height: 1.45; color: var(--warn); b
 @media (min-width: 700px) { body { font-size: 17.5px; } }
 
 .plan p { margin: 10px 0 0; }
+
+.wk mark.lite { background: var(--chip, color-mix(in srgb, var(--ink-3) 16%, transparent)); color: var(--ink-3); }
