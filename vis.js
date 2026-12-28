@@ -21,3 +21,12 @@ export function visual(v) {
   try { body = R[v.type](v); } catch { return ''; }
   return `<figure class="visual v-${v.type}"><figcaption lang="en">${esc(v.title || '')}</figcaption>${body}</figure>`;
 }
+
+// Data tables (v2). A wide table is hard to read on a phone, so each one has two views:
+// "Kart" (one card per row, the default from four columns up) and "Tablo" (a grid that scrolls sideways inside its own box).
+export function dataTable(t, mode) {
+  const cols = t.columns, m = mode === 'cards' || mode === 'grid' ? mode : (cols.length >= 4 ? 'cards' : 'grid');
+  const cards = `<div class="tcards">${t.rows.map(r => `<article class="tcard"><h3>${inline(r[0])}</h3><dl>${r.slice(1).map((c, i) => c ? `<div><dt>${inline(cols[i + 1])}</dt><dd>${inline(c)}</dd></div>` : '').join('')}</dl></article>`).join('')}</div>`;
+  const grid = `<div class="tgrid"><div class="tscroll"><table style="--cols:${cols.length}"><thead><tr>${cols.map(c => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r => `<tr>${r.map((c, i) => i === 0 ? `<th>${inline(c)}</th>` : `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${cols.length > 2 ? '<p class="thint">Yana kaydırarak oku</p>' : ''}</div>`;
+  return `<div class="dtable" data-mode="${m}" data-tid="${esc(t.id || '')}"><div class="seg tseg" role="group" aria-label="Görünüm"><button data-v="cards" class="${m === 'cards' ? 'on' : ''}">Kart</button><button data-v="grid" class="${m === 'grid' ? 'on' : ''}">Tablo</button></div>${cards}${grid}</div>`;
+}

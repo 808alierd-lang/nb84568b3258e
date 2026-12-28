@@ -3,10 +3,25 @@ const DB = 'afe-ucak', STORE = 'kv', LS = 'afe-ucak.v1';
 export const today = () => new Date().toLocaleDateString('en-CA');
 
 const blank = () => ({
-  v: 1, created: new Date().toISOString(), saved: 0,
-  settings: { theme: 'auto', rate: 1, en: false },
+  v: 2, created: new Date().toISOString(), saved: 0,
+  settings: { theme: 'auto', rate: 1, en: false, tview: {} },
   notes: {}, explain: {}, read: {}, checks: {}, quiz: {}, missed: {}, srs: {}, apply: {}, seminar: {}, audio: {}, weekNote: {}, short: {}, time: {}, last: null,
+  // v2: topic quizzes, exam plans, tables opened, release note seen
+  tq: {}, exam: {}, tabs: {}, rel: null,
 });
+
+// v1 → v2. Nothing is renamed or removed: every v1 key keeps its meaning, v2 only adds fields.
+// The untouched v1 state is kept once as a backup (IndexedDB "state-v1" and localStorage "afe-ucak.v1.backup").
+const V1_AUDIO = { 2: 5715266, 3: 5871245, 4: 5480436, 5: 5846550, 6: 5610192 };
+function migrate(s) {
+  if ((s.v || 1) < 2) {
+    // remember which recording each listening position belongs to, so a re-recorded summary starts from the top
+    for (const [w, a] of Object.entries(s.audio || {})) if (a && a.b == null && V1_AUDIO[w]) a.b = V1_AUDIO[w];
+    s.migrated = { from: s.v || 1, at: new Date().toISOString() };
+    s.v = 2;
+  }
+  return s;
+}
 export let S = blank();
 let db = null;
 
@@ -26,7 +41,16 @@ export async function load() {
   try { db = await open(); a = await idbGet('state'); } catch { db = null; }
   try { b = JSON.parse(localStorage.getItem(LS) || 'null'); } catch { /* ignore */ }
   const pick = [a, b].filter(Boolean).sort((x, y) => (y.saved || 0) - (x.saved || 0))[0];
-  if (pick) S = Object.assign(blank(), pick, { settings: Object.assign(blank().settings, pick.settings) });
+  if (pick) {
+    const old = (pick.v || 1) < 2;
+    if (old) {
+      const raw = JSON.stringify(pick);
+      try { if (!localStorage.getItem(LS + '.backup')) localStorage.setItem(LS + '.backup', raw); } catch { /* quota */ }
+      try { if (db && !(await idbGet('state-v1'))) await idbPut('state-v1', JSON.parse(raw)); } catch { /* ignore */ }
+    }
+    S = migrate(Object.assign(blank(), pick, { settings: Object.assign(blank().settings, pick.settings) }));
+    if (old) await flush();
+  }
   try { if (navigator.storage?.persist) S._persisted = await navigator.storage.persist(); } catch { /* ignore */ }
   return S;
 }
@@ -59,4 +83,4 @@ export function review(key, q) {
   return c;
 }
 export function addTime(sec) { const d = today(); S.time[d] = (S.time[d] || 0) + sec; }
-export const exportPayload = () => { const { _persisted, ...state } = S; return { app: 'afe-ucak', version: 1, module: 'cb', exported: new Date().toISOString(), state }; };
+export const exportPayload = () => { const { _persisted, ...state } = S; return { app: 'afe-ucak', version: 2, module: 'cb', exported: new Date().toISOString(), state }; };

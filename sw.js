@@ -1,34 +1,46 @@
 // Service worker: everything is cached so the pack runs in airplane mode.
-const VERSION = '87acb4810d';
-const CORE = ["./","app.css","app.js","data.json","index.html","manifest.webmanifest","q.js","store.js","util.js","vis.js","fonts/atkinson-hyperlegible-next-italic-latin-ext.woff2","fonts/atkinson-hyperlegible-next-italic-latin.woff2","fonts/atkinson-hyperlegible-next-normal-latin-ext.woff2","fonts/atkinson-hyperlegible-next-normal-latin.woff2","fonts/bricolage-grotesque-normal-latin-ext.woff2","fonts/bricolage-grotesque-normal-latin.woff2","fonts/fonts.css","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png"];
-const MEDIA = [{"url":"audio/week-02.m4a","bytes":5715266},{"url":"audio/week-03.m4a","bytes":5871245},{"url":"audio/week-04.m4a","bytes":5480436},{"url":"audio/week-05.m4a","bytes":5846550},{"url":"audio/week-06.m4a","bytes":5610192},{"url":"pdf/CB-Week-2.pdf","bytes":1388274},{"url":"pdf/CB-Week-3.pdf","bytes":1508085},{"url":"pdf/CB-Week-4.pdf","bytes":1412690},{"url":"pdf/CB-Week-5.pdf","bytes":1587393},{"url":"pdf/CB-Week-6.pdf","bytes":1205844}];
+// Update rules (v2):
+//  - a new version is stored completely and checked file by file before it can take over; a stale or partial copy is refused;
+//  - if the open app can show the "Güncelle" button (it leaves a marker), the new version waits for that tap;
+//    older clients (v1) and first installs switch at once;
+//  - audio and PDF files are never deleted here: the page removes old copies only after the new ones are safely stored,
+//    and until then an older copy is served, so a half-finished update can never leave the flight without audio.
+const VERSION = 'a42e99117e';
+const CORE = [["./","c76f0e3173a08468"],["app.css","7910e77c7b00d1a6"],["app.js","fdace7a07de5fd8c"],["data.json","3033c29fbc51f784"],["index.html","c76f0e3173a08468"],["manifest.webmanifest","d0d7f2ca40712597"],["q.js","50b311e7cbb658dc"],["store.js","f4f45ae8f164959a"],["util.js","6166150aaa3fed94"],["vis.js","9fddd5d914ae3418"],["fonts/atkinson-hyperlegible-next-italic-latin-ext.woff2","871436be3c2e0104"],["fonts/atkinson-hyperlegible-next-italic-latin.woff2","6e221fe2869a755f"],["fonts/atkinson-hyperlegible-next-normal-latin-ext.woff2","ca1969afa9058a41"],["fonts/atkinson-hyperlegible-next-normal-latin.woff2","1e4cea71d75ec427"],["fonts/bricolage-grotesque-normal-latin-ext.woff2","1d04719f1325400e"],["fonts/bricolage-grotesque-normal-latin.woff2","85f55a58a31e61a2"],["fonts/fonts.css","fa61b45851263ce7"],["icons/apple-touch-icon.png","05b105ffbcb7589b"],["icons/icon-192.png","5a0520bc634dce74"],["icons/icon-512.png","11ca6d974763436a"],["build.json","01454311fe7d1e19"]];   // [[path, sha256 prefix], ...]
+const MEDIA = [{"url":"audio/week-02.m4a","bytes":5715266},{"url":"audio/week-03.m4a","bytes":5871245},{"url":"audio/week-04.m4a","bytes":5480436},{"url":"audio/week-05.m4a","bytes":5846550},{"url":"audio/week-06.m4a","bytes":5610192},{"url":"pdf/CB-Week-2.pdf","bytes":1388274},{"url":"pdf/CB-Week-3.pdf","bytes":1508085},{"url":"pdf/CB-Week-4.pdf","bytes":1412690},{"url":"pdf/CB-Week-5.pdf","bytes":1587393},{"url":"pdf/CB-Week-6.pdf","bytes":1205844}]; // [{ url, bytes }, ...]
 const CORE_CACHE = 'afe-ucak-core-' + VERSION;
 const MEDIA_CACHE = 'afe-ucak-media-v1';
+const META_CACHE = 'afe-ucak-meta';
+
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const c = await caches.open(CORE_CACHE);
-    await Promise.all(CORE.map(async u => {
-      const r = await fetch(new Request(u, { cache: 'reload' }));
+    await Promise.all(CORE.map(async ([u, sum]) => {
+      // "?v=" makes the CDN fetch a fresh copy; the file is stored under its plain path.
+      const r = await fetch(new Request((u === './' ? 'index.html' : u) + '?v=' + VERSION, { cache: 'reload' }));
       if (!r.ok) throw new Error(u + ' ' + r.status);
-      await c.put(u, r);
+      const buf = await r.arrayBuffer();
+      if (hex(await crypto.subtle.digest('SHA-256', buf)).slice(0, 16) !== sum) throw new Error(u + ' does not match this version');
+      await c.put(u, new Response(buf, { status: 200, headers: { 'Content-Type': r.headers.get('Content-Type') || 'application/octet-stream', 'Content-Length': String(buf.byteLength) } }));
     }));
-    await self.skipWaiting();
+    const meta = await caches.open(META_CACHE);
+    if (!(await meta.match('ui'))) await self.skipWaiting();
   })());
 });
 
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     for (const k of await caches.keys()) if (k.startsWith('afe-ucak-core-') && k !== CORE_CACHE) await caches.delete(k);
-    // media files that are no longer part of the pack
-    const m = await caches.open(MEDIA_CACHE);
-    const keep = new Set(MEDIA.map(x => new URL(x.url + '?b=' + x.bytes, self.registration.scope).href));
-    for (const r of await m.keys()) if (!keep.has(r.url)) await m.delete(r);
     await self.clients.claim();
   })());
 });
 
-self.addEventListener('message', e => { if (e.data === 'version') e.source.postMessage({ version: VERSION }); });
+self.addEventListener('message', e => {
+  if (e.data === 'version') e.source.postMessage({ version: VERSION });
+  if (e.data === 'skip') self.skipWaiting();
+});
 
 function ranged(req, res) {
   const m = /bytes=(\d*)-(\d*)/.exec(req.headers.get('range') || '');
@@ -46,12 +58,20 @@ function ranged(req, res) {
   });
 }
 
+// The newest stored copy of a media file, whatever its size tag.
+async function anyCopy(cache, url) {
+  const want = new URL(url, self.registration.scope).href;
+  const keys = (await cache.keys()).filter(k => k.url.split('?')[0] === want);
+  return keys.length ? cache.match(keys[keys.length - 1]) : null;
+}
+const withTimeout = (req, ms) => { const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms); return fetch(req, { signal: ac.signal }).finally(() => clearTimeout(t)); };
+
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin || !url.href.startsWith(self.registration.scope)) return;
-  const rel = url.href.slice(self.registration.scope.length).split('?')[0];
+  const rel = url.href.slice(self.registration.scope.length).split('?')[0].split('#')[0];
   if (rel === 'version.json' || rel === 'sw.js') return; // always network: used to detect updates
   e.respondWith((async () => {
     const info = MEDIA.find(x => x.url === rel);
@@ -59,7 +79,11 @@ self.addEventListener('fetch', e => {
       const m = await caches.open(MEDIA_CACHE);
       const hit = await m.match(info.url + '?b=' + info.bytes);
       if (hit) return ranged(req, hit);
-      return fetch(req);
+      if (url.search) return fetch(req); // the page is downloading the new copy
+      // Not stored yet: try the network briefly, otherwise play the older copy.
+      try { const r = await withTimeout(req, 4000); if (r.ok || r.status === 206) return r; } catch { /* offline */ }
+      const old = await anyCopy(m, info.url);
+      return old ? ranged(req, old) : Response.error();
     }
     const c = await caches.open(CORE_CACHE);
     const hit = await c.match(req.mode === 'navigate' || rel === '' || rel === 'index.html' ? './' : rel, { ignoreSearch: true });
