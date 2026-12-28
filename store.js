@@ -8,6 +8,8 @@ const blank = () => ({
   notes: {}, explain: {}, read: {}, checks: {}, quiz: {}, missed: {}, srs: {}, apply: {}, seminar: {}, audio: {}, weekNote: {}, short: {}, time: {}, last: null,
   // v2: topic quizzes, exam plans, tables opened, release note seen
   tq: {}, exam: {}, tabs: {}, rel: null,
+  // exam tab: steps read, practice answers, the timed attempt in progress, finished attempts
+  x: { read: {}, prac: {}, run: null, runs: [] },
 });
 
 // v1 → v2. Nothing is renamed or removed: every v1 key keeps its meaning, v2 only adds fields.

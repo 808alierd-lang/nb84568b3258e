@@ -3,8 +3,9 @@ import { S, load, save, flush, review, addTime, today, exportPayload, storageOk 
 import { esc, inline, shuffle, words, mmss, paras, srcLine, $, $$ } from './util.js';
 import { visual, dataTable } from './vis.js';
 import { renderQuestion } from './q.js';
+import { examTab } from './exam.js';
 
-let DATA = null, BUILD = null;
+let DATA = null, BUILD = null, XT = null; // XT: the exam tab
 const view = $('#view'), topbar = $('#top'), tabs = $('#tabs');
 const W = w => DATA.weeks.find(x => x.week === +w);
 const cid = (w, c) => `${w}:${c.id}`;
@@ -45,7 +46,7 @@ function planHtml() {
     <p>Dinlenirken haftanın sesli özetini dinle. Son 20 dakikada <a href="#/review">hata listeni</a>, özet tablolarını ve zorlandığın kartları tekrar et.</p>`;
 }
 // what goes to the Mac: the state plus how many cards per week AFE Study also has (the rest exist only here)
-const payload = () => ({ ...exportPayload(), base: { weeks: DATA.weeks.filter(d => d.in_afe !== false).map(d => d.week), cards: Object.fromEntries(DATA.weeks.map(d => [d.week, d.cards_v1 ?? d.flashcards.length])), topics: Object.fromEntries(DATA.weeks.map(d => [d.week, d.topics_v1 ?? d.learn.map(c => c.id)])) } });
+const payload = () => ({ ...exportPayload(), exam: { prac: (XT?.notes() || []).map(({ t, p }) => ({ id: t.id, title: t.title_tr, q: t.practice.q, text: p.text })), runs: (XT?.runs() || []).map(r => ({ done: r.done, mins: r.mins, used: r.used, items: r.qs.map(id => ({ q: r.q[id], text: r.text[id] || '' })) })) }, base: { weeks: DATA.weeks.filter(d => d.in_afe !== false).map(d => d.week), cards: Object.fromEntries(DATA.weeks.map(d => [d.week, d.cards_v1 ?? d.flashcards.length])), topics: Object.fromEntries(DATA.weeks.map(d => [d.week, d.topics_v1 ?? d.learn.map(c => c.id)])) } });
 const examState = (w, x) => (x.legacy ? S.apply[w] : S.exam[x.id]) || { text: '', outline: false, ticks: [] };
 const examDone = (w, x) => { const st = examState(w, x); return words(st.text) >= 30 || !!st.outline; };
 function prog(w) {
@@ -85,7 +86,7 @@ function nextStep(w) {
 }
 const ring = (pct, size = 52) => { const r = 20, c = 2 * Math.PI * r; return `<span class="ring" style="--s:${size}px"><svg viewBox="0 0 48 48"><circle class="tr" cx="24" cy="24" r="${r}"/><circle class="rb" cx="24" cy="24" r="${r}" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct / 100)}"/></svg><b>${pct >= 100 ? I.check : pct + '<small>%</small>'}</b></span>`; };
 const missedCount = () => Object.keys(S.missed).length;
-const hardCards = () => Object.keys(S.srs).filter(k => S.srs[k].lapses > 0 && (S.srs[k].q ?? 0) < 4 || S.srs[k].q === 3);
+const hardCards = () => Object.keys(S.srs).filter(k => cardOf(k)).filter(k => S.srs[k].lapses > 0 && (S.srs[k].q ?? 0) < 4 || S.srs[k].q === 3);
 
 // ---------- views ----------
 const V = {};
@@ -272,11 +273,13 @@ V.alltables = kind => {
   };
 };
 
-// Flashcards: `keys` are "week:index". Unknown cards come back later in the same session.
+const cardOf = key => { if (key.startsWith('x:')) return XT?.card(key) || null; const [w, i] = key.split(':'), c = W(w)?.flashcards[+i]; return c ? { ...c, w } : null; };
+// Flashcards: `keys` are "week:index" or "x:theme-index". Unknown cards come back later in the same session.
 function flashView(keys, back, title) {
+  keys = keys.filter(cardOf);
   let queue = shuffle(keys), seen = 0, again = new Set(), known = 0;
   const total = keys.length;
-  const card = key => { const [w, i] = key.split(':'); return { ...W(w).flashcards[+i], w }; };
+  const card = cardOf;
   return {
     back, title,
     html: `<div class="fwrap"><div class="bar thin"><i id="fbar"></i></div><p class="fcount" id="fcount"></p><div id="fhost"></div></div>`,
@@ -291,8 +294,8 @@ function flashView(keys, back, title) {
           return;
         }
         const key = queue[0], c = card(key);
-        $('#fcount', root).textContent = `${known}/${total} bilindi · Week ${c.w}`;
-        host.innerHTML = `<button class="fcard" id="fc" aria-label="Kartı çevir"><div class="ff"><small>Terim</small><b lang="en">${inline(c.front)}</b><em>Cevabı içinden söyle, sonra dokun</em></div><div class="fb" hidden><small lang="en">${inline(c.front)}</small><p lang="en">${inline(c.back)}</p>${c.back_tr ? `<p class="trb">${inline(c.back_tr)}</p>` : ''}</div></button><div class="grade" id="fg" hidden><button class="bad" data-q="1">Bilmedim</button><button class="mid" data-q="3">Zorlandım</button><button class="good" data-q="4">Bildim</button></div>`;
+        $('#fcount', root).textContent = `${known}/${total} bilindi · ${c.label || 'Week ' + c.w}`;
+        host.innerHTML = `<button class="fcard" id="fc" aria-label="Kartı çevir"><div class="ff"><small>Terim</small><b lang="en">${inline(c.front)}</b><em>Cevabı içinden söyle, sonra dokun</em></div><div class="fb" hidden><small lang="en">${inline(c.front)}</small><p lang="en">${inline(c.back)}</p>${c.back_tr ? `<p class="trb">${inline(c.back_tr)}</p>` : ''}${c.ex ? `<p class="trb"><strong>Örnek:</strong> ${inline(c.ex)}</p>` : ''}</div></button><div class="grade" id="fg" hidden><button class="bad" data-q="1">Bilmedim</button><button class="mid" data-q="3">Zorlandım</button><button class="good" data-q="4">Bildim</button></div>`;
         $('#fc', root).onclick = () => { $('.ff', root).hidden = true; $('.fb', root).hidden = false; $('#fg', root).hidden = false; $('#fc', root).classList.add('flipped'); };
         $('#fg', root).onclick = e => {
           const b = e.target.closest('button'); if (!b) return;
@@ -307,6 +310,7 @@ function flashView(keys, back, title) {
     },
   };
 }
+V.flashrun = flashView;
 V.flash = w => flashView(W(w).flashcards.map((_, i) => `${w}:${i}`), `#/w/${w}`, `Week ${w} · Kartlar`);
 
 // A run of questions (a quiz, or the mistakes list). items: [{q, key, w}]
@@ -358,7 +362,7 @@ V.tqlist = w => {
     <div class="steps">${tops.map(c => { const r = S.tq[cid(w, c)]; return `<a class="step" href="#/w/${w}/tq/${c.id}"><i>${d.learn.indexOf(c) + 1}</i><span><b lang="en">${esc(c.concept)}</b><em>${c.deep.quiz.length} soru${r ? ` · ${r.tries} deneme` : ''}</em></span><u>${r ? `${r.best}/${r.n}` : ''}</u>${I.go}</a>`; }).join('')}</div>`,
   };
 };
-V.tquiz = (w, id) => {
+V.tquiz = (w, id, o = {}) => { // o: other back/next links when the quiz is shown inside the exam tab
   const d = W(w);
   if (id === 'mix') {
     const items = shuffle(deepTopics(d).flatMap(c => tqItems(w, c))).slice(0, 15);
@@ -367,8 +371,8 @@ V.tquiz = (w, id) => {
   const c = d.learn.find(x => x.id === id); if (!c?.deep) return null;
   const n = slideIndex(w, c), sl = slides(w), k = cid(w, c);
   return runView(tqItems(w, c), {
-    back: `#/w/${w}/c/${n}`, title: 'Konu quizi',
-    next: n < sl.length - 1 ? { href: `#/w/${w}/c/${n + 1}`, label: 'Sonraki konu' } : { href: `#/w/${w}`, label: 'Haftaya dön' },
+    back: o.back || `#/w/${w}/c/${n}`, title: o.title || 'Konu quizi',
+    next: o.next || (n < sl.length - 1 ? { href: `#/w/${w}/c/${n + 1}`, label: 'Sonraki konu' } : { href: `#/w/${w}`, label: 'Haftaya dön' }),
     onEnd(right, total) {
       const p = S.tq[k]; S.tq[k] = { best: Math.max(p?.best || 0, right), last: right, n: total, at: new Date().toISOString(), tries: (p?.tries || 0) + 1 };
       S.read[k] = S.read[k] || Date.now(); save();
@@ -418,11 +422,15 @@ const examPlans = d => (d.exam || (d.apply ? [{ legacy: true, q: d.apply.questio
 V.notes = () => {
   const blocks = DATA.weeks.map(d => ({ d, items: weekNotes(d), free: S.weekNote[d.week], plans: examPlans(d) })).filter(b => b.items.length || b.free || b.plans.length);
   const count = blocks.reduce((a, b) => a + b.items.length, 0);
+  const clip = t => esc(t.length > 420 ? t.slice(0, 417) + '…' : t).replace(/\n/g, '<br>');
+  const examBits = [...(XT?.notes() || []).map(({ t, p }) => `<a class="ncard" href="#/x/k/${t.id}/6"><h4>${esc(t.title_tr)}</h4><p><small>Pratik cevabım</small>${clip(p.text)}</p></a>`),
+    ...(XT?.runs() || []).map((r, i) => `<a class="ncard" href="#/x/try/${i}"><h4>Zamanlı deneme ${i + 1}</h4><p><small>${new Date(r.done).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })} · ${Math.round(r.used / 60)} dk</small>${clip(r.qs.map(id => r.text[id]).filter(Boolean).join('\n\n'))}</p></a>`)];
   return {
     tab: 'notes',
     html: `<header class="phead"><h1>Notlarım</h1><p class="sub">${count ? `${count} konuda notun var. Hepsi bu telefonda saklı.` : 'Aldığın her not ve kendi anlatımın burada, tek yerde toplanır.'}</p></header>
     ${blocks.length ? blocks.map(({ d, items, free, plans }) => `<h2 class="sec">Week ${d.week} · <span lang="en">${esc(d.title)}</span></h2>${free ? `<div class="ncard"><h4>Serbest not</h4><p>${esc(free).replace(/\n/g, '<br>')}</p></div>` : ''}${items.map(x => `<a class="ncard" href="#/w/${d.week}/c/${slideIndex(d.week, x.c)}"><h4><span lang="en">${esc(x.c.concept)}</span>${x.e?.level ? `<span class="lv l${x.e.level}">${LEVELS[x.e.level]}</span>` : ''}</h4>${x.e?.text ? `<p><small>Kendi anlatımım</small>${esc(x.e.text).replace(/\n/g, '<br>')}</p>` : ''}${x.n?.text ? `<p><small>Notum</small>${esc(x.n.text).replace(/\n/g, '<br>')}</p>` : ''}</a>`).join('')}${plans.map(p => `<a class="ncard" href="#/w/${d.week}/${d.exam ? 'exam/' + p.i : 'apply'}"><h4>Sınav planım${d.exam ? ' ' + (p.i + 1) : ''}</h4><p>${esc(p.st.text).replace(/\n/g, '<br>')}</p></a>`).join('')}`).join('') : `<div class="empty"><div class="big">${I.note}</div><p>Bir konuyu aç, altındaki kutulara yaz ya da klavyedeki mikrofonla söyle. Kendiliğinden kaydedilir.</p><a class="btn primary" href="#/w/2">Week 2'ye başla</a></div>`}
-    ${blocks.length ? `<a class="btn ghost wide" href="#/settings">Notları Mac'e gönder</a>` : ''}`,
+    ${examBits.length ? `<h2 class="sec">Sınav çalışmam</h2>${examBits.join('')}` : ''}
+    ${blocks.length || examBits.length ? `<a class="btn ghost wide" href="#/settings">Notları Mac'e gönder</a>` : ''}`,
   };
 };
 
@@ -779,6 +787,8 @@ async function boot() {
   try { DATA = await fetch('data.json').then(r => r.json()); }
   catch { view.innerHTML = `<div class="empty"><p>İçerik yüklenemedi. İnternet varken bir kez aç.</p></div>`; return; }
   BUILD = await fetch('build.json').then(r => r.json()).catch(() => null);
+  XT = examTab({ data: () => DATA, view, I, V, W });
+  if (XT.on()) { ROUTES.push(...XT.routes); $('#tab-exam').hidden = false; tabs.classList.add('five'); }
   addEventListener('hashchange', render);
   render();
   document.body.classList.add('ready');
