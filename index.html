@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f2f4f8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="CB Uçuş">
+<meta name="format-detection" content="telephone=no">
+<title>CB Uçuş</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="app.css">
+<script>try{var t=(JSON.parse(localStorage.getItem('afe-ucak.v1')||'{}').settings||{}).theme||'auto';document.documentElement.dataset.theme=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'}catch(e){}</script>
+</head>
+<body>
+<header id="top" hidden><a id="backbtn" href="#/" aria-label="Geri"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a><span id="toptitle"></span></header>
+<main id="view"><div class="boot">Yükleniyor…</div></main>
+
+<div id="player" hidden>
+  <div id="pl-bar"><button id="pl-toggle" aria-label="Oynat / duraklat"></button><div class="pl-meta"><b id="pl-title"></b><span id="pl-time"></span></div><i class="pl-prog"><i id="pl-fill"></i></i></div>
+</div>
+<div id="pl-sheet" hidden>
+  <div class="sheet">
+    <button id="pl-close" aria-label="Kapat"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    <p class="eyebrow">Sesli özet · İngilizce</p><h2 id="pl-head"></h2>
+    <input id="pl-seek" type="range" min="0" max="100" value="0" aria-label="Konum">
+    <div class="pl-times"><span id="pl-now">0:00</span><span id="pl-left"></span></div>
+    <div class="pl-ctl"><button id="pl-rate" aria-label="Hız">1×</button><button id="pl-back" aria-label="15 saniye geri">−15</button><button id="pl-big" aria-label="Oynat / duraklat"></button><button id="pl-fwd" aria-label="15 saniye ileri">+15</button><button id="pl-stop" aria-label="Kapat">Bitir</button></div>
+    <div id="pl-ch"></div>
+  </div>
+</div>
+
+<nav id="tabs">
+  <a href="#/" data-tab="home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg><span>Çalış</span></a>
+  <a href="#/review" data-tab="review"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8M20 4v4h-4M20 12a8 8 0 0 1-13.7 5.6L4 16M4 20v-4h4"/></svg><span>Tekrar</span></a>
+  <a href="#/notes" data-tab="notes"><svg viewBox="0 0 24 24"><path d="M5 4h10l4 4v12H5zM9 10h6M9 14h6"/></svg><span>Notlarım</span></a>
+  <a href="#/settings" data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg><span>Ayarlar</span></a>
+</nav>
+<script type="module" src="app.js"></script>
+</body>
+</html>
