@@ -40,7 +40,7 @@ function planHtml() {
   const deep = DATA.weeks.filter(d => d.v2);
   if (!deep.length) return `<ol><li><b>35 dk</b> Konuları oku, her konuya kısa not al.</li><li><b>10 dk</b> “Kendi cümlenle anlat”: yaz ya da klavyedeki mikrofonla söyle.</li><li><b>15 dk</b> Kartlar ve hafta quizi.</li><li><b>10 dk</b> Seminer özü ve sınav sorusu planı.</li><li><b>Dinlenirken</b> haftanın sesli özetini dinle.</li></ol>`;
   const full = deep.reduce((n, d) => n + readMin(d) + d.learn.length * 4 + 30, 0) / deep.length;
-  return `<p><b>Tam yol</b> (derin anlatımlı bir hafta yaklaşık ${hm(full)}):</p>
+  return `${XT?.on() ? '<p><b>Sınava çalışıyorsan</b> doğrudan <a href="#/x">Sınav sekmesinden</a> git: kendi başına yeter ve en olası konudan başlar. Aşağıdaki plan, haftaları baştan sona çalışmak isteyenler için.</p>' : ''}<p><b>Tam yol</b> (derin anlatımlı bir hafta yaklaşık ${hm(full)}):</p>
     <ol><li>Konuları sırayla oku: kısa özet, sonra beş bölüm. Her konuda en az bir not al.</li><li>Konu bitince “Kendi cümlenle anlat” ve konu quizi.</li><li>Tablolara bak; bir sınav sorusunu planla, model iskeletle karşılaştır.</li><li>Kartlar ve hafta quizi.</li></ol>
     <p><b>Kısa yol</b> (hafta başına yaklaşık 1 saat): her konuda yalnız <b>1 Tanım</b> ve <b>4 Eleştiri</b> bölümlerini oku, özet tabloya bak, konu quizlerini karışık çöz, bir sınav sorusunu planla.</p>
     <p>Dinlenirken haftanın sesli özetini dinle. Son 20 dakikada <a href="#/review">hata listeni</a>, özet tablolarını ve zorlandığın kartları tekrar et.</p>`;
@@ -95,7 +95,7 @@ function newsHtml() {
   if (!r?.title_tr || S.rel === r.label) return '';
   const d = r.showcase && W(r.showcase.w), c = d?.learn.find(x => x.id === r.showcase.id);
   return `<section class="news" id="news"><p class="eyebrow">Güncellendi · sürüm ${esc(r.label)}</p><h2>${inline(r.title_tr)}</h2><ul class="bul">${(r.items_tr || []).map(x => `<li>${inline(x)}</li>`).join('')}</ul>
-    ${c ? `<a class="btn primary wide" href="#/w/${d.week}/c/${slideIndex(d.week, c)}" id="newsgo">${esc(r.showcase.label_tr || 'En iyi örneği aç')}${I.go}</a>` : ''}<button class="btn ghost wide" id="newsok">Tamam, gördüm</button></section>`;
+    ${c || r.showcase?.href ? `<a class="btn primary wide" href="${r.showcase.href || `#/w/${d.week}/c/${slideIndex(d.week, c)}`}" id="newsgo">${esc(r.showcase.label_tr || 'En iyi örneği aç')}${I.go}</a>` : ''}<button class="btn ghost wide" id="newsok">Tamam, gördüm</button></section>`;
 }
 V.home = () => {
   const total = Math.round(DATA.weeks.reduce((a, d) => a + prog(d.week).pct, 0) / DATA.weeks.length);
@@ -540,7 +540,7 @@ function checkMedia(download) {
 }
 async function checkMediaNow(download) {
   if (!('caches' in window)) { media.err = 'Bu tarayıcı çevrimdışı saklamayı desteklemiyor.'; paintStatus(); return; }
-  const list = DATA.weeks.flatMap(d => [d.audio && { url: d.audio.file, bytes: d.audio.bytes }, d.pdf && { url: d.pdf, bytes: d.pdf_bytes || 0 }]).filter(Boolean);
+  const list = DATA.weeks.flatMap(d => [d.audio && { url: d.audio.file, bytes: d.audio.bytes }, d.pdf && { url: d.pdf, bytes: d.pdf_bytes || 0 }]).filter(Boolean).concat(DATA.xc?.pdf ? [{ url: DATA.xc.pdf, bytes: DATA.xc.pdf_bytes }] : []);
   const names = await caches.keys();
   media.core = names.some(n => n.startsWith('afe-ucak-core-')) && !!navigator.serviceWorker?.controller;
   const c = await caches.open(MEDIA_CACHE);
@@ -666,7 +666,7 @@ V.settings = () => ({
   <h2 class="sec">Görünüm</h2><div class="seg" id="theme">${[['auto', 'Otomatik'], ['light', 'Açık'], ['dark', 'Koyu']].map(([v, l]) => `<button data-v="${v}" class="${S.settings.theme === v ? 'on' : ''}">${l}</button>`).join('')}</div>
   <h2 class="sec">Notları Mac'e gönder</h2><p class="mut">Eve dönünce düğmeye dokun, AirDrop'ta Mac'i seç. Notların, anlatımların, kart ve quiz sonuçların AFE Study'yi açtığında kendiliğinden içeri alınır. Kopyala-yapıştır yok.</p>
   ${DATA.mac ? `<button class="btn primary wide" id="sendmac">Mac'e gönder (aynı Wi-Fi)</button>` : ''}<button class="btn primary wide" id="sharefile">Mac'e gönder (AirDrop)</button><p class="mut" id="sendmsg"></p>
-  ${DATA.weeks.some(d => d.pdf) ? `<h2 class="sec">Yedek PDF</h2><p class="mut">Aç, Paylaş'a dokun, Kitaplar'ı seç.</p><div class="steps">${DATA.weeks.filter(d => d.pdf).map(d => `<a class="step" href="${d.pdf}" target="_blank" rel="noopener"><i>${d.week}</i><span><b>Week ${d.week} PDF</b><em lang="en">${esc(d.title)}</em></span><u></u>${I.go}</a>`).join('')}</div>` : ''}
+  ${DATA.weeks.some(d => d.pdf) ? `<h2 class="sec">Yedek PDF</h2><p class="mut">Aç, Paylaş'a dokun, Kitaplar'ı seç.</p><div class="steps">${DATA.xc?.pdf ? `<a class="step" href="${DATA.xc.pdf}" target="_blank" rel="noopener"><i>S</i><span><b>Sınav kursu PDF</b><em>Konular, çözümlü örnekler, son tekrar</em></span><u></u>${I.go}</a>` : ''}${DATA.weeks.filter(d => d.pdf).map(d => `<a class="step" href="${d.pdf}" target="_blank" rel="noopener"><i>${d.week}</i><span><b>Week ${d.week} PDF</b><em lang="en">${esc(d.title)}</em></span><u></u>${I.go}</a>`).join('')}</div>` : ''}
   <p class="ver">Sürüm ${esc(BUILD?.label || '–')} (${esc(BUILD?.version || '–')}) · AFE Study uçuş paketi</p>`,
   mount(root) {
     $('#theme', root).onclick = e => { const b = e.target.closest('button'); if (!b) return; S.settings.theme = b.dataset.v; applyTheme(); save(); $$('#theme button', root).forEach(x => x.classList.toggle('on', x === b)); };
