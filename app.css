@@ -338,3 +338,26 @@ p.chk, .dsec > p.chk { font-size: 14px; line-height: 1.45; color: var(--warn); b
 .xmine { font-size: 16.5px; line-height: 1.6; overflow-wrap: anywhere; } .xck { margin: 8px 0 12px; }
 
 .xin { display: grid; gap: 6px; padding-right: 8px; border-right: 2px solid var(--line-2); } .xloop { display: flex !important; align-items: center; gap: 5px; } .xloop em { font-style: normal; font-size: 13px; color: var(--ink-3); }
+
+/* the presentation feedback page */
+.xsaid { display: grid; gap: 8px; margin: 0 0 6px; }
+.xsaid > div { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--bad); border-radius: 0 var(--r-sm) var(--r-sm) 0; padding: 11px 14px; display: grid; gap: 3px; } .xsaid > div.good { border-left-color: var(--good); }
+.xsaid small { font: 650 12.5px var(--display); color: var(--bad); } .xsaid .good small { color: var(--good); } .xsaid b { font: 650 16.5px/1.35 var(--display); } .xsaid span { font-size: 15.5px; line-height: 1.45; color: var(--ink-2); } .xsaid em { font-style: normal; font-size: 13px; color: var(--ink-3); }
+.xh3 { font-size: 17.5px; margin: 22px 0 8px; }
+.xparts { border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); margin-bottom: 14px; } .xparts > div { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 1px 10px; padding: 11px 14px; border-bottom: 1px solid var(--line); } .xparts > div:last-child { border: 0; }
+.xparts b { font: 650 15.5px/1.4 var(--display); color: var(--accent-ink); grid-row: span 2; } .xparts span { font-size: 14.5px; line-height: 1.4; color: var(--ink-3); } .xparts p { margin: 0; font-size: 16px; line-height: 1.42; }
+.xladder { list-style: none; margin: 14px 0 12px; padding: 0; display: grid; gap: 8px; }
+.xladder li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; padding: 13px 14px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line); }
+.xladder li > i { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font: 700 14.5px var(--display); font-style: normal; background: var(--surface-3); color: var(--ink-2); }
+.xladder .r3 > i { background: var(--accent-soft); color: var(--accent-ink); } .xladder .r4 > i, .xladder .r5 > i { background: var(--accent); color: var(--on-accent); }
+.xladder b { font: 650 15.5px var(--display); } .xladder p { margin: 4px 0 7px; font-size: 16.5px; line-height: 1.5; } .xladder em { display: block; font-style: normal; font-size: 14.5px; line-height: 1.45; color: var(--ink-3); }
+.xrow { margin: 0 0 16px; } .xrow h4 { font: 650 15px var(--display); margin: 0 0 6px; } .xrow > em { display: block; font-style: normal; font-size: 14.5px; line-height: 1.45; color: var(--ink-3); margin-top: 7px; }
+.xcols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 7px; } .xcols.one { grid-template-columns: minmax(0, 1fr); margin-bottom: 14px; }
+.xcols > div { padding: 10px 11px; border-radius: 12px; min-width: 0; } .xcols small { display: block; font: 650 12.5px var(--display); margin-bottom: 4px; } .xcols p { margin: 0; font-size: 15px; line-height: 1.45; overflow-wrap: break-word; } .xcols.one p { font-size: 16.5px; line-height: 1.55; }
+.xcols .weak { background: var(--bad-bg); } .xcols .weak small { color: var(--bad); } .xcols .strong { background: var(--good-bg); } .xcols .strong small { color: var(--good); } .xcols .none { color: var(--ink-3); }
+.xlinks ol { list-style: none; margin: 0; padding: 0; } .xlinks li { position: relative; padding: 0 0 12px 18px; border-left: 2px solid var(--line-2); margin-left: 5px; } .xlinks li:last-child { border-color: transparent; padding-bottom: 4px; }
+.xlinks li::before { content: ""; position: absolute; left: -6px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.xlinks small { display: flex; align-items: center; gap: 7px; font: 650 13px var(--display); color: var(--ink-3); } .xlinks small b { padding: 1px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent-ink); font: 650 12.5px var(--display); } .xlinks li p { margin: 3px 0 0; font-size: 16px; line-height: 1.48; }
+.xlinks.broken { padding: 13px 15px; border-radius: var(--r-sm); background: var(--bad-bg); margin: 4px 0 16px; } .xlinks.broken h4 { font: 650 14px var(--display); color: var(--bad); margin-bottom: 9px; } .xlinks.broken li { border-left-style: dashed; border-color: var(--bad); } .xlinks.broken li:last-child { border-color: transparent; } .xlinks.broken li::before { background: var(--bad); } .xlinks.broken > p { margin: 6px 0 0; font-size: 15.5px; }
+.xsent { margin: 0 0 12px; } .xsent p { margin: 0 0 3px; font-size: 16.5px; line-height: 1.52; } .xsent em { display: block; font-style: normal; font-size: 14.5px; color: var(--ink-3); }
+.xckh { font: 650 14px var(--display); color: var(--accent-ink); margin: 16px 0 2px; }

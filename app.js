@@ -423,7 +423,7 @@ V.notes = () => {
   const blocks = DATA.weeks.map(d => ({ d, items: weekNotes(d), free: S.weekNote[d.week], plans: examPlans(d) })).filter(b => b.items.length || b.free || b.plans.length);
   const count = blocks.reduce((a, b) => a + b.items.length, 0);
   const clip = t => esc(t.length > 420 ? t.slice(0, 417) + '…' : t).replace(/\n/g, '<br>');
-  const examBits = [...(XT?.notes() || []).map(({ t, p }) => `<a class="ncard" href="#/x/k/${t.id}/6"><h4>${esc(t.title_tr)}</h4><p><small>Pratik cevabım</small>${clip(p.text)}</p></a>`),
+  const examBits = [...(XT?.notes() || []).map(({ t, p, href }) => `<a class="ncard" href="${href}"><h4>${esc(t.title_tr)}</h4><p><small>Pratik cevabım</small>${clip(p.text)}</p></a>`),
     ...(XT?.runs() || []).map((r, i) => `<a class="ncard" href="#/x/try/${i}"><h4>Zamanlı deneme ${i + 1}</h4><p><small>${new Date(r.done).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })} · ${Math.round(r.used / 60)} dk</small>${clip(r.qs.map(id => r.text[id]).filter(Boolean).join('\n\n'))}</p></a>`)];
   return {
     tab: 'notes',
@@ -486,7 +486,7 @@ V.examlist = w => {
     <p class="src">Kaynak: Week 11 sınav hazırlık dersi, slayt 4, 13–14</p>`,
   };
 };
-V.exam = (w, i) => {
+V.exam = (w, i, more = () => '') => { // more: extra checklist items (the exam tab adds its own)
   const d = W(w), x = d.exam?.[i]; if (!x) return null;
   const st = { text: '', outline: false, ticks: [], ...examState(w, x) }, p = x.plan, last = i === d.exam.length - 1;
   const put = () => { if (x.legacy) S.apply[w] = st; else S.exam[x.id] = { ...st, w, q: x.q }; save(); }; // w and q travel with the plan, so the Mac can label it
@@ -505,7 +505,7 @@ V.exam = (w, i) => {
       <h2 class="sec">Model gövde paragrafı (İngilizce)</h2><div class="modelen" lang="en">${paras(x.model_para_en)}</div>
       ${x.outline ? `<details class="fold"><summary>Kısa İngilizce plan</summary><ol class="bul num" lang="en">${x.outline.map(o => `<li>${inline(o)}</li>`).join('')}</ol></details>` : ''}
       <h2 class="sec">Sık yapılan hatalar</h2><ul class="bul miss">${x.mistakes_tr.map(m => `<li>${inline(m)}</li>`).join('')}</ul>
-      <h2 class="sec">Kontrol listesi</h2>${x.rubric.map((r, k) => `<label class="tick"><input type="checkbox" data-i="${k}" ${st.ticks.includes(k) ? 'checked' : ''}><span>${inline(r)}</span></label>`).join('')}
+      <h2 class="sec">Kontrol listesi</h2>${x.rubric.map((r, k) => `<label class="tick"><input type="checkbox" data-i="${k}" ${st.ticks.includes(k) ? 'checked' : ''}><span>${inline(r)}</span></label>`).join('')}${more(st.ticks)}
     </div>
     <nav class="pager">${i > 0 ? `<a class="btn ghost" href="#/w/${w}/exam/${i - 1}">${I.back}Önceki</a>` : '<span></span>'}<a class="btn primary" href="${last ? `#/w/${w}` : `#/w/${w}/exam/${i + 1}`}">${last ? 'Haftaya dön' : 'Sonraki soru'}${I.go}</a></nav>`,
     mount(root) {

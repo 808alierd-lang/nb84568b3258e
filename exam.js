@@ -1,6 +1,6 @@
 // The "Sınav" tab: a self-contained exam course. It never sends the reader to a week page; what it needs is in DATA.xc
 // (built from flight/content/exam/*.json) and in the exam-technique lessons (Week 11), which are shown here inside the tab.
-// State lives in S.x: { read: {"x1:0": ts}, prac: {x1: {text, ticks}}, run: current timed attempt | null, runs: [finished attempts] }.
+// State lives in S.x: { read: {"x1:0": ts, want: ts}, prac: {x1: {text, ticks}, want: {…}}, run: current timed attempt | null, runs: [finished attempts] }.
 import { S, save } from './store.js';
 import { esc, inline, paras, ranges, shuffle, words, mmss, $, $$ } from './util.js';
 import { dataTable } from './vis.js';
@@ -31,10 +31,23 @@ export function examTab({ data, view, I, V, W }) {
     { id: t.id + '-p', t, q: t.practice.q, origin: 'Pratik sorusu', practice: true },
   ]).filter((x, i, a) => a.findIndex(y => y.q.trim().toLowerCase() === x.q.trim().toLowerCase()) === i);
   const inPool = id => pool().find(p => p.id === id);
+  // "Hocanın senden istediği": its four checks close every exam checklist. They are numbered from 100, so a topic list that
+  // grows later never shifts a tick that is already saved.
+  const want = () => X()?.core.want, WB = 100;
+  const ticks = (items, on, base = 0) => items.map((r, k) => `<label class="tick"><input type="checkbox" data-i="${base + k}" ${on.includes(base + k) ? 'checked' : ''}><span>${inline(r)}</span></label>`).join('');
+  const shared = on => want() ? `<p class="xckh">${esc(want().title_tr)}</p>${ticks(want().check, on, WB)}` : '';
+  // a practice box (text and checklist) saved under S.x.prac[id]
+  const pracMount = (root, id, q, title) => {
+    const el = $('#xp', root), put = o => { st().prac[id] = { text: '', ticks: [], ...(st().prac[id] || {}), ...o, q, title, updated: new Date().toISOString() }; save(); };
+    const grow = () => { el.style.height = 'auto'; el.style.height = Math.max(el.scrollHeight + 2, 180) + 'px'; }; grow();
+    el.oninput = () => { grow(); $('#xpw', root).textContent = words(el.value) + ' kelime'; put({ text: el.value }); };
+    $('#xpt', root).onchange = e => { const k = +e.target.dataset.i, cur = st().prac[id]?.ticks || []; put({ ticks: e.target.checked ? [...new Set([...cur, k])] : cur.filter(z => z !== k) }); };
+  };
   const cards = id => themes().filter(t => !id || t.id === id).flatMap(t => t.cards.map((_, i) => `x:${t.id}-${i}`));
   const deck = w => (X().core.deck || []).filter(c => !w || c.w === w).map(c => `x:d-${c.id}`);
   const next = () => {
     const h = how(); if (h && !h.learn.some(c => S.read[`${HOW}:${c.id}`])) return { href: '#/x/how', small: 'Buradan başla', label: 'Soru nasıl çözülür' };
+    if (want() && !st().read.want) return { href: '#/x/want', small: 'Sunum geri bildirimi', label: want().title_tr };
     for (const t of themes()) for (let i = 0; i < STEPS.length; i++) if (!st().read[`${t.id}:${i}`]) return { href: `#/x/k/${t.id}/${i}`, small: `Konu ${themes().indexOf(t) + 1} · adım ${i + 1}/${STEPS.length}`, label: t.title_tr.split(':')[0] };
     return themes().length ? { href: '#/x/try', small: 'Konular bitti', label: 'Zamanlı deneme yap' } : null;
   };
@@ -52,7 +65,8 @@ export function examTab({ data, view, I, V, W }) {
       ${run ? `<a class="cta" href="#/x/try/run"><span><small>Yarım kalan deneme</small><b>Yazmaya devam et</b></span>${I.go}</a>` : n ? `<a class="cta" href="${n.href}"><span><small>${n.small}</small><b>${esc(n.label)}</b></span>${I.go}</a>` : ''}
       <h2 class="sec">1 · Önce sınavı tanı</h2><div class="steps">
         ${row('#/x/info', I.sum, 'Sınav künyesi ve puanlama', 'Tarih, biçim, süre çelişkisi, neye puan veriliyor')}
-        ${h ? row('#/x/how', I.pen, 'Soru nasıl çözülür', `${h.learn.length} ders · soru kökü, plan, paragraf, eleştiri, süre`, hr === h.learn.length ? 'done' : `${hr}/${h.learn.length}`) : ''}</div>
+        ${h ? row('#/x/how', I.pen, 'Soru nasıl çözülür', `${h.learn.length} ders · soru kökü, plan, paragraf, eleştiri, süre`, hr === h.learn.length ? 'done' : `${hr}/${h.learn.length}`) : ''}
+        ${want() ? row('#/x/want', I.target, esc(want().title_tr), 'Sunum geri bildirimi · betimlemeden eleştiriye, dar tüketici, zincir', st().read.want ? 'done' : 'Yeni') : ''}</div>
       <h2 class="sec">2 · Konular, en olasıdan başlayarak</h2><div class="steps">
         ${themes().map((t, i) => { const r = stepsRead(t); return `<a class="step${r === STEPS.length ? ' done' : ''}" href="#/x/k/${t.id}/${Math.min(STEPS.length - 1, STEPS.findIndex((_, k) => !st().read[`${t.id}:${k}`]) < 0 ? 0 : STEPS.findIndex((_, k) => !st().read[`${t.id}:${k}`]))}"><i>${i + 1}</i><span><b>${esc(t.title_tr)}</b><em>Olasılık: ${esc(t.likelihood)} · ~${t.minutes} dk</em></span><u>${r === STEPS.length ? I.check : r ? `${r}/${STEPS.length}` : ''}</u>${I.go}</a>`; }).join('')}
         ${soon.map((s, i) => `<div class="step off"><i>${themes().length + i + 1}</i><span><b>${esc(s)}</b><em>Bir sonraki güncellemede</em></span></div>`).join('')}</div>
@@ -94,13 +108,46 @@ export function examTab({ data, view, I, V, W }) {
   v.howto = n => { const d = how(); if (!d) return null; const c = V.concept(HOW, n); return { ...c, back: '#/x/how', title: `Soru çözme · ${Math.min(+n + 1, d.learn.length)}/${d.learn.length}`, html: inTab(c.html) }; };
   v.howq = id => { const d = how(); if (!d) return null; const i = Math.max(0, d.learn.findIndex(x => x.id === id)); return V.tquiz(HOW, id, { back: `#/x/how/${i}`, title: 'Soru çözme · quiz', next: i < d.learn.length - 1 ? { href: `#/x/how/${i + 1}`, label: 'Sonraki ders' } : { href: '#/x', label: 'Konulara geç' } }); };
 
+  // ---------- the presentation feedback, turned into exam advice ----------
+  v.want = () => {
+    const w = want(); if (!w) return null;
+    const p = st().prac.want || { text: '', ticks: [] }, KEYS = ['ladder', 'pair', 'consumer', 'chain', 'cite', 'try'], strong = w.pair.rows.map(r => r.strong).join(' '), tried = w.try.strong.map(s => s.en).join(' ');
+    const sec = (k, html) => `<section class="dsec" id="wn-${k}"><h2><i>${KEYS.indexOf(k) + 1}</i>${inline(w[k].h)}</h2>${html}${srcs(w[k].src)}</section>`;
+    const table = (id, t, mode) => `<h3 class="xh3">${inline(t.title_tr)}</h3>${dataTable({ id, columns: t.columns, rows: t.rows }, S.settings.tview[id] || mode)}`;
+    const list = t => `<h3 class="xh3">${inline(t.title_tr)}</h3><div class="xparts">${t.rows.map(([k, q, e]) => `<div><b>${inline(k)}</b><span>${inline(q)}</span><p${t.en ? ' lang="en"' : ''}>${inline(e)}</p></div>`).join('')}</div>`;
+    const link = (k, word, s) => `<li><small>${k}${word ? `<b lang="en">${word}</b>` : ''}</small><p lang="en">${inline(s)}</p></li>`;
+    const whole = (label, s) => `<div class="xans"><small>${label} · ${words(s)} kelime</small><div lang="en">${paras(s)}</div></div>`;
+    return {
+      back: '#/x', title: w.title_tr,
+      html: `<header class="chead"><p class="eyebrow">${esc(w.sub_tr)}</p><h1>${esc(w.title_tr)}</h1></header><p class="lead">${inline(w.lead_tr)}</p>
+        <div class="xsaid">${w.said.map(s => `<div class="${s.good ? 'good' : ''}"><small>${s.good ? 'Koru' : 'Değiştir'}</small><b>${inline(s.fb)}</b><span>${inline(s.ex)}</span>${s.to ? `<em>Bölüm ${esc(s.to)}</em>` : ''}</div>`).join('')}</div>
+        <nav class="toc" aria-label="Bölümler">${KEYS.map((k, i) => `<button data-go="wn-${k}">${i + 1}. ${esc(w[k].short)}</button>`).join('')}</nav>
+        ${sec('ladder', `${paras(w.ladder.tr)}<ol class="xladder">${w.ladder.rungs.map((r, i) => `<li class="r${i + 1}"><i>${i + 1}</i><div><b>${esc(r.k)}</b><p lang="en">${inline(r.en)}</p><em>${inline(r.tr)}</em></div></li>`).join('')}</ol><aside class="box tip"><p>${inline(w.ladder.after_tr)}</p></aside>${list(w.moves)}`)}
+        ${sec('pair', `<div class="xq"><small>${esc(w.pair.q_tr)}</small><p lang="en">${inline(w.pair.q)}</p></div>${paras(w.pair.tr)}
+          ${w.pair.rows.map((r, i) => `<div class="xrow"><h4>${i + 1}. ${esc(r.k)}</h4><div class="xcols"><div class="weak"><small>Zayıf</small>${r.weak ? `<p lang="en">${inline(r.weak)}</p>` : '<p class="none">Bu adım yok.</p>'}</div><div class="strong"><small>Güçlü</small><p lang="en">${inline(r.strong)}</p></div></div><em>${inline(r.tr)}</em></div>`).join('')}
+          ${whole('Güçlü paragrafın tamamı', strong)}<ul class="bul">${w.pair.why_tr.map(x => `<li>${inline(x)}</li>`).join('')}</ul>`)}
+        ${sec('consumer', `${paras(w.consumer.tr)}${list(w.consumer.parts)}${en(w.consumer.line_en)}${paras(w.consumer.use_tr)}${table('xw-wide', w.consumer.wide, 'cards')}
+          <h3 class="xh3">Üç tuzak</h3><ul class="bul">${w.consumer.traps_tr.map(x => `<li>${inline(x)}</li>`).join('')}</ul>${en(w.consumer.limit_en)}`)}
+        ${sec('chain', `${paras(w.chain.tr)}<div class="xlinks broken"><h4>Kopuk zincir</h4><ol>${w.chain.broken.steps.map(([k, s]) => link(k, '', s)).join('')}</ol><p>${inline(w.chain.broken.tr)}</p></div>${paras(w.chain.intro_tr)}
+          ${w.chain.items.filter(x => T(x.t)).map(x => `<details class="fold xqq"><summary><em>Konu ${themes().indexOf(T(x.t)) + 1} · ${esc(T(x.t).title_tr.split(':')[0])}</em><span lang="en">${inline(x.who)}</span></summary><div class="xlinks"><ol>${link('İçgörü', '', x.insight)}${link('Teori', 'because', x.theory)}${link('Öneri', 'so', x.reco)}${link('Sınır', 'however', x.limit)}</ol></div></details>`).join('')}<p class="mut">${inline(w.chain.note_tr)}</p>`)}
+        ${sec('cite', `${paras(w.cite.tr)}${w.cite.rows.map(([a, b]) => `<div class="xrow"><div class="xcols"><div class="weak"><small>${esc(w.cite.columns[0])}</small><p lang="en">${inline(a)}</p></div><div class="strong"><small>${esc(w.cite.columns[1])}</small><p lang="en">${inline(b)}</p></div></div></div>`).join('')}${paras(w.cite.after_tr)}`)}
+        ${sec('try', `<div class="xq"><small>${esc(w.try.q_tr)}</small><p lang="en">${inline(w.try.q)}</p></div><div class="xcols one"><div class="weak"><small>Betimleyen paragraf</small><p lang="en">${inline(w.try.weak)}</p></div></div>
+          <section class="work"><h3>Güçlü hâli</h3><p class="prompt">${inline(w.try.prompt_tr)}</p><textarea class="note" id="xp" rows="9" placeholder="For students who …">${esc(p.text)}</textarea><div class="row"><span class="saved on" id="xpw">${words(p.text)} kelime</span></div></section>
+          <details class="fold"><summary>Takılırsan: dört soru</summary><ul class="bul">${w.try.hint_tr.map(x => `<li>${inline(x)}</li>`).join('')}</ul></details>
+          <details class="fold"><summary>Model paragraf (önce kendin yaz)</summary>${w.try.strong.map(s => `<div class="xsent"><p lang="en">${inline(s.en)}</p><em>${inline(s.tr)}</em></div>`).join('')}${whole('Paragrafın tamamı', tried)}</details>
+          <h3 class="xh3">Kontrol listesi</h3><div id="xpt">${ticks(w.check, p.ticks, WB)}${ticks(w.try.check, p.ticks)}</div><p class="mut">${inline(w.check_tr)}</p>`)}
+        <nav class="pager"><a class="btn ghost" href="${how() ? '#/x/how' : '#/x'}">${I.back}Soru nasıl çözülür</a><a class="btn primary nextb" href="#/x">Okudum${I.check}</a></nav>`,
+      mount(root) { $('.nextb', root).addEventListener('click', () => { st().read.want ||= Date.now(); save(); }); pracMount(root, 'want', w.try.q, w.title_tr); },
+    };
+  };
+
   // questions that combine themes (from the same technique lessons), with a plan, two model paragraphs and a checklist
   v.mix = () => { const d = how(); if (!d?.exam?.length) return null; return {
     back: '#/x', title: 'Karma sorular',
     html: `<header class="chead"><p class="eyebrow">Soru bankası</p><h1>Karma sorular</h1></header><p class="lead">Bu sorular tek konuya sığmaz. Önce hangi iki ya da üç konuyu birleştireceğini söyle, planını yaz, sonra model iskeletle karşılaştır.</p>
       <div class="steps">${d.exam.map((x, i) => { const z = S.exam[x.id]; return `<a class="step${z?.outline ? ' done' : ''}" href="#/x/mix/${i}"><i>${i + 1}</i><span><b class="clamp" lang="en">${esc(x.q)}</b><em>${esc(x.origin_tr)}</em></span><u>${z?.outline ? I.check : ''}</u>${I.go}</a>`; }).join('')}</div>`,
   }; };
-  v.mixq = n => { const c = how() && V.exam(HOW, n); return c ? { ...c, back: '#/x/mix', title: `Karma soru ${n + 1}`, html: c.html.replaceAll(`href="#/w/${HOW}/exam/`, 'href="#/x/mix/').replaceAll(`href="#/w/${HOW}"`, 'href="#/x/mix"').replace('Haftaya dön', 'Listeye dön') } : null; };
+  v.mixq = n => { const c = how() && V.exam(HOW, n, shared); return c ? { ...c, back: '#/x/mix', title: `Karma soru ${n + 1}`, html: c.html.replaceAll(`href="#/w/${HOW}/exam/`, 'href="#/x/mix/').replaceAll(`href="#/w/${HOW}"`, 'href="#/x/mix"').replace('Haftaya dön', 'Listeye dön') } : null; };
 
   // ---------- a theme: seven steps ----------
   const body = [
@@ -118,7 +165,7 @@ export function examTab({ data, view, I, V, W }) {
     t => { const p = st().prac[t.id] || { text: '', ticks: [] }; return `<div class="xq"><small>Pratik sorusu</small><p lang="en">${inline(t.practice.q)}</p></div>
       <section class="work"><h3>Cevabın</h3><p class="prompt">Önce 5 dakikada plan yaz, sonra en az girişi ve bir gövde paragrafını tam yaz. İstersen klavyedeki mikrofonla söyle.</p><textarea class="note" id="xp" rows="9" placeholder="Plan: …">${esc(p.text)}</textarea><div class="row"><span class="saved on" id="xpw">${words(p.text)} kelime</span></div></section>
       <details class="fold"><summary>Takılırsan: ipuçları</summary><ul class="bul">${t.practice.hint_tr.map(x => `<li>${inline(x)}</li>`).join('')}</ul></details>
-      <h2 class="sec">Kontrol listesi</h2><div id="xpt">${t.practice.check.map((r, k) => `<label class="tick"><input type="checkbox" data-i="${k}" ${p.ticks.includes(k) ? 'checked' : ''}><span>${inline(r)}</span></label>`).join('')}</div>
+      <h2 class="sec">Kontrol listesi</h2><div id="xpt">${ticks(t.practice.check, p.ticks)}${shared(p.ticks)}</div>
       ${t.check?.length ? `<details class="fold"><summary>Sınavdan önce kontrol et (${t.check.length})</summary><p class="mut">Bunlar ders malzemesinde yazmıyor ya da bizim yorumumuz.</p><ul class="bul">${t.check.map(x => `<li>${inline(x)}</li>`).join('')}</ul></details>` : ''}`; },
   ];
   const qBlock = (x, t) => `<details class="fold xqq"><summary><span lang="en">${inline(x.q)}</span><em>${esc(x.origin_tr)}</em></summary><h4>Soru kökü ne istiyor</h4><p>${inline(x.root_tr)}</p><h4>Çözüm yolu</h4><ol class="bul num">${x.path_tr.map(s => `<li>${inline(s)}</li>`).join('')}</ol><h4>Birleştir</h4><p>${t.weeks.map(w => `Week ${w}`).join(' + ')}</p><h4 class="bad">Tuzak</h4><p>${inline(x.trap_tr)}</p></details>`;
@@ -141,12 +188,7 @@ export function examTab({ data, view, I, V, W }) {
       mount(root) {
         $('.nextb', root).addEventListener('click', () => { st().read[`${id}:${n}`] ||= Date.now(); save(); });
         $('.xsteps .on', root)?.scrollIntoView({ inline: 'center', block: 'nearest' }); scrollTo(0, 0);
-        if (n === STEPS.length - 1) {
-          const el = $('#xp', root), put = o => { st().prac[id] = { text: '', ticks: [], ...(st().prac[id] || {}), ...o, q: t.practice.q, title: t.title_tr, updated: new Date().toISOString() }; save(); };
-          const grow = () => { el.style.height = 'auto'; el.style.height = Math.max(el.scrollHeight + 2, 180) + 'px'; }; grow();
-          el.oninput = () => { grow(); $('#xpw', root).textContent = words(el.value) + ' kelime'; put({ text: el.value }); };
-          $('#xpt', root).onchange = e => { const k = +e.target.dataset.i, cur = st().prac[id]?.ticks || []; put({ ticks: e.target.checked ? [...new Set([...cur, k])] : cur.filter(z => z !== k) }); };
-        }
+        if (n === STEPS.length - 1) pracMount(root, id, t.practice.q, t.title_tr);
       },
     };
   };
@@ -176,6 +218,7 @@ export function examTab({ data, view, I, V, W }) {
 
   // ---------- timed practice ----------
   const CHECK = ['Tanım var mı? Ana kavramı ilk paragrafta tanımladım.', 'Teori var mı? En az iki teoriyi yazarıyla andım.', 'Örnek var mı? Her teoriye bir marka ya da durum bağladım.', 'Eleştiri var mı? En az iki teorinin sınırını yazdım.', 'Sorunun her parçasına cevap verdim.', 'Haftalar arası en az bir bağlantı kurdum.', 'Sonuçta özet değil yargı yazdım.', 'Paragraf yazdım, madde işareti kullanmadım.'];
+  const checkN = () => CHECK.length + (want()?.check.length || 0);
   const left = r => r.on ? Math.max(0, r.left - (Date.now() - r.at) / 1000) : r.left;
   let draw5 = null, picks = [], mins = 90;
   v.try = () => {
@@ -189,7 +232,7 @@ export function examTab({ data, view, I, V, W }) {
         <h2 class="sec">Süre</h2><div class="seg" id="xm"><button data-m="90" class="${mins === 90 ? 'on' : ''}">90 dk</button><button data-m="60" class="${mins === 60 ? 'on' : ''}">60 dk</button><button data-m="45" class="${mins === 45 ? 'on' : ''}">Tek soru, 45 dk</button></div>
         <h2 class="sec">Sorular</h2><div id="xf">${draw5.map((id, i) => { const p = inPool(id); return `<button class="xpick${picks.includes(id) ? ' on' : ''}" data-id="${id}"><i>${i + 1}</i><span lang="en">${inline(p.q)}</span></button>`; }).join('')}</div>
         <div class="row"><button class="btn ghost" id="xnew">Başka sorular çek</button><button class="btn primary" id="xgo" disabled>Başla</button></div>
-        ${runs.length ? `<h2 class="sec">Önceki denemelerin</h2><div class="steps">${runs.map((r, i) => ({ r, i })).reverse().map(({ r, i }) => row(`#/x/try/${i}`, i + 1, new Date(r.done).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' }), `${r.qs.length} soru · ${Object.values(r.text).reduce((n, t) => n + words(t), 0)} kelime · ${Math.round(r.used / 60)} dk`, `${Object.values(r.ticks).reduce((n, t) => n + t.length, 0)}/${r.qs.length * CHECK.length}`)).join('')}</div>` : ''}`,
+        ${runs.length ? `<h2 class="sec">Önceki denemelerin</h2><div class="steps">${runs.map((r, i) => ({ r, i })).reverse().map(({ r, i }) => row(`#/x/try/${i}`, i + 1, new Date(r.done).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' }), `${r.qs.length} soru · ${Object.values(r.text).reduce((n, t) => n + words(t), 0)} kelime · ${Math.round(r.used / 60)} dk`, `${Object.values(r.ticks).reduce((n, t) => n + t.length, 0)}/${r.qs.length * checkN()}`)).join('')}</div>` : ''}`,
       mount(root) {
         const need = () => mins === 45 ? 1 : 2, ready = () => { $('#xgo', root).disabled = picks.length !== need(); $('#xgo', root).textContent = picks.length === need() ? 'Başla' : `${need() - picks.length > 0 ? need() - picks.length : 0} soru daha seç`; $$('.xpick', root).forEach(b => b.classList.toggle('on', picks.includes(b.dataset.id))); };
         ready();
@@ -230,7 +273,7 @@ export function examTab({ data, view, I, V, W }) {
       html: `<header class="chead"><p class="eyebrow">Deneme ${n + 1} · ${Math.round(r.used / 60)} dk</p><h1>Kendi kâğıdını oku</h1></header><p class="lead">Hoca gibi oku: her madde için kâğıtta parmağını koyabildiğin bir cümle var mı?</p>
         ${r.qs.map((id, i) => { const p = inPool(id), k = r.ticks[id] || []; return `<section class="dsec"><h2><i>${i + 1}</i>Soru ${i + 1}</h2><div class="xq"><p lang="en">${inline(r.q[id])}</p></div>
           <details class="fold"><summary>Yazdığın cevap (${words(r.text[id])} kelime)</summary>${(r.text[id] || '').trim() ? `<div class="xmine">${esc(r.text[id]).replace(/\n/g, '<br>')}</div>` : '<p class="mut">Bu soruya bir şey yazmadın.</p>'}</details>
-          <div class="xck" data-id="${id}">${CHECK.map((c, j) => `<label class="tick"><input type="checkbox" data-i="${j}" ${k.includes(j) ? 'checked' : ''}><span>${c}</span></label>`).join('')}</div>
+          <div class="xck" data-id="${id}">${ticks(CHECK, k)}${shared(k)}</div>
           ${p ? `<a class="btn ghost wide" href="#/x/k/${p.t.id}/${p.solved ? 5 : p.practice ? 6 : 4}">${p.solved ? 'Model cevapla karşılaştır' : 'Çözüm yoluyla karşılaştır'}${I.go}</a>` : ''}</section>`; }).join('')}
         <nav class="pager"><span></span><a class="btn primary" href="#/x">Tamam${I.check}</a></nav>`,
       mount(root) { $$('.xck', root).forEach(b => { b.onchange = e => { const id = b.dataset.id, j = +e.target.dataset.i, c = r.ticks[id] || []; r.ticks[id] = e.target.checked ? [...new Set([...c, j])] : c.filter(z => z !== j); save(); }; }); },
@@ -249,13 +292,14 @@ export function examTab({ data, view, I, V, W }) {
     back: '#/x', title: 'Son 24 saat',
     html: `<header class="chead"><p class="eyebrow">Son tekrar</p><h1>Son 24 saat</h1></header>
       ${c.last.map(b => `<section class="dsec"><h2>${inline(b.h)}</h2><ul class="bul">${b.li.map(x => `<li>${inline(x)}</li>`).join('')}</ul>${b.src ? `<p class="src">${esc(b.src)}</p>` : ''}</section>`).join('')}
+      ${want() ? `<section class="dsec"><h2>${esc(want().title_tr)}</h2><ul class="bul">${want().last_tr.map(x => `<li>${inline(x)}</li>`).join('')}</ul><p class="src">Sunum geri bildirimine dayanıyor; ayrıntısı aynı adlı sayfada.</p></section>` : ''}
       <h2 class="sec">Konuların özü</h2>${themes().map((t, i) => `<div class="pstep"><h4>${i + 1}. ${esc(t.title_tr)}</h4><ul class="bul">${t.last_tr.map(x => `<li>${inline(x)}</li>`).join('')}</ul></div>`).join('')}`,
   }; };
 
   const routes = [
-    [/^\/x$/, v.home], [/^\/x\/info$/, v.info], [/^\/x\/how$/, v.how], [/^\/x\/how\/(\d+)$/, v.howto], [/^\/x\/tq\/([\w-]+)$/, v.howq],
+    [/^\/x$/, v.home], [/^\/x\/info$/, v.info], [/^\/x\/want$/, v.want], [/^\/x\/how$/, v.how], [/^\/x\/how\/(\d+)$/, v.howto], [/^\/x\/tq\/([\w-]+)$/, v.howq],
     [/^\/x\/k\/(x\d)\/(\d)$/, v.theme], [/^\/x\/q$/, v.bank], [/^\/x\/mock$/, v.mock], [/^\/x\/mix$/, v.mix], [/^\/x\/mix\/(\d+)$/, v.mixq], [/^\/x\/cards$/, v.cards], [/^\/x\/cards\/(all|due|new|x\d|w\d+)$/, v.cardrun],
     [/^\/x\/try$/, v.try], [/^\/x\/try\/run$/, v.run], [/^\/x\/try\/(\d+)$/, v.result], [/^\/x\/must$/, v.must], [/^\/x\/last$/, v.last],
   ];
-  return { routes, card, on: () => !!X(), notes: () => themes().map(t => ({ t, p: st().prac[t.id] })).filter(x => (x.p?.text || '').trim()), runs: () => st().runs };
+  return { routes, card, on: () => !!X(), notes: () => [...(want() ? [{ t: { id: 'want', title_tr: want().title_tr, practice: { q: want().try.q } }, href: '#/x/want' }] : []), ...themes().map(t => ({ t, href: `#/x/k/${t.id}/6` }))].map(x => ({ ...x, p: st().prac[x.t.id] })).filter(x => (x.p?.text || '').trim()), runs: () => st().runs };
 }
